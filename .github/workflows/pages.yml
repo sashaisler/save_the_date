@@ -32,6 +32,8 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist
+      - name: Allow the Pages artifact to become available
+        run: sleep 15
       - name: Publish the website
         id: deployment
         uses: actions/deploy-pages@v4
