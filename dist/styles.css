@@ -40,3 +40,5 @@ main{position:relative;isolation:isolate}.story{position:relative}.story-pin{pos
 .address-section legend{padding-bottom:4px}
 @media(min-width:651px){.form-right-column{display:flex;flex-direction:column;gap:12px;padding-bottom:25px}.form-right-column .attendance-section{margin-top:auto}}
 @media(min-width:651px){.form-right-column .attendance-section{padding-top:0}.form-right-column .attendance-section legend{padding-bottom:15px}.form-right-column .radio-options label>span{min-height:60px}}
+
+@media(min-width:651px){.name-section{display:flex;flex-direction:column}.name-section>.field:last-child{margin-top:auto}}
