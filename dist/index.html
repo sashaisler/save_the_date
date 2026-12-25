@@ -53,11 +53,7 @@
           </fieldset>
 <div class="form-divider" aria-hidden="true"></div>
 <fieldset class="form-section"><legend>Mailing address</legend>
-          <div class="field"><label for="street">Street&nbsp;<span aria-hidden="true">*</span></label><input id="street" name="street" required autocomplete="address-line1" maxlength="250"></div>
-          <div class="field"><label for="unit">Apartment, suite, etc. <span class="optional">(optional)</span></label><input id="unit" name="unit" autocomplete="address-line2" maxlength="100"></div>
-          <div class="form-grid"><div class="field"><label for="city">City&nbsp;<span aria-hidden="true">*</span></label><input id="city" name="city" required autocomplete="address-level2" maxlength="100"></div><div class="field"><label for="region">State&nbsp;<span aria-hidden="true">*</span></label><input id="region" name="region" required autocomplete="address-level1" maxlength="100"></div></div>
-          <div class="field"><label for="postalCode">ZIP&nbsp;<span aria-hidden="true">*</span></label><input id="postalCode" name="postalCode" required autocomplete="postal-code" maxlength="30"></div>
-          <input id="country" name="country" type="hidden" value="United States">
+          <div class="field"><label for="mailingAddress">Full mailing address <span class="optional">(including apartment, city, state and ZIP)</span>&nbsp;<span aria-hidden="true">*</span></label><input id="mailingAddress" name="mailingAddress" required autocomplete="street-address" maxlength="250"></div>
           </fieldset>
 <fieldset class="form-section attendance-section"><legend>Are you planning to attend?</legend><div class="radio-options"><label><input type="radio" name="attendance" value="yes" required><span>Yes</span></label><label><input type="radio" name="attendance" value="maybe"><span>Not sure yet</span></label><label><input type="radio" name="attendance" value="no"><span>No</span></label></div>
           <div class="honeypot" aria-hidden="true"><label for="website">Leave blank<input id="website" name="website" tabindex="-1" autocomplete="off"></label></div>

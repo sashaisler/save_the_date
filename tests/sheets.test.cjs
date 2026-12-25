@@ -43,6 +43,17 @@ const post = values => {
   const result = context.doPost({contentLength:1000,parameter:{...valid,...values}});
   return JSON.parse(result.html.match(/postMessage\((\{.*?\}),/)[1]);
 };
+// New one-line addresses are stored whole, and their confirmations show one field.
+const combined = context.doPost({contentLength:1000,parameter:{...valid,requestId:'92345678-1234-4234-8234-123456789012',mailingAddress:'123 Main St Apt 4, Town, NY 00123'}});
+assert.equal(JSON.parse(combined.html.match(/postMessage\((\{.*?\}),/)[1]).ok,true);
+assert.equal(display(rows.at(-1)[5]),'123 Main St Apt 4, Town, NY 00123');
+assert.deepEqual(Array.from(rows.at(-1).slice(6,11)),['','','','','']);
+const combinedEmail=context.confirmationEmail_(rows.at(-1).map(display));
+assert.match(combinedEmail.body,/Mailing address: 123 Main St Apt 4, Town, NY 00123/);
+assert.doesNotMatch(combinedEmail.body,/City: Not provided/);
+assert.equal(post({requestId:'82345678-1234-4234-8234-123456789012',mailingAddress:'  ',street:'',city:'',region:'',postalCode:'',country:''}).ok,false,'Rejects an empty one-line address');
+assert.equal(post({requestId:'72345678-1234-4234-8234-123456789012',mailingAddress:'x'.repeat(251)}).ok,false,'Rejects an overlong one-line address');
+rows.length=0; textRanges.length=0;
 assert.equal(post({}).ok, true);
 assert.equal(rows.length,2,'Creates header and response');
 assert.equal(textRanges[0].format,'@','Store name and address columns as text, including postal codes');

@@ -21,16 +21,25 @@ function doPost(e) {
   try {
     if (!e || Number(e.contentLength) > 12000 || data.website) throw new Error('Invalid request');
     if (!/^[a-f0-9-]{36}$/.test(requestId)) throw new Error('Invalid request ID');
-    var limits = { firstName: 100, lastName: 100, street: 250, unit: 100, city: 100, region: 100, postalCode: 30, country: 100, partnerName: 200, title: 100, titleOther: 100, email: 254 };
+    var limits = { firstName: 100, lastName: 100, mailingAddress: 250, street: 250, unit: 100, city: 100, region: 100, postalCode: 30, country: 100, partnerName: 200, title: 100, titleOther: 100, email: 254 };
     var clean = {};
     Object.keys(limits).forEach(function(key) {
       var value = String(data[key] || '').trim();
       if (value.length > limits[key]) throw new Error('Field too long');
       clean[key] = value;
     });
-    ['firstName', 'lastName', 'street', 'city', 'region', 'postalCode', 'country', 'email'].forEach(function(key) {
+    ['firstName', 'lastName', 'email'].forEach(function(key) {
       if (!clean[key]) throw new Error('Missing required field');
     });
+    // Keep accepting already-open forms while new forms submit one complete address.
+    if (clean.mailingAddress) {
+      clean.street = clean.mailingAddress;
+      clean.unit = clean.city = clean.region = clean.postalCode = clean.country = '';
+    } else {
+      ['street', 'city', 'region', 'postalCode', 'country'].forEach(function(key) {
+        if (!clean[key]) throw new Error('Missing required field');
+      });
+    }
     if (!/^[^\s@]+@[^\s@]+$/.test(clean.email)) throw new Error('Invalid email address');
     if (data.hasPartner === 'yes' && !clean.partnerName) throw new Error('Missing partner name');
     if (data.hasPartner !== 'yes') clean.partnerName = '';
@@ -110,10 +119,12 @@ function confirmationEmail_(row) {
   var answers = [
     ['Title', row[12]], ['First name', row[2]], ['Last name', row[3]],
     ["Spouse or Fiance's Name (if applicable)", row[4]], ['Email Address', row[13]],
-    ['Street address', row[5]], ['Apartment / suite', row[6]], ['City', row[7]],
-    ['State / region', row[8]], ['ZIP / postal code', row[9]], ['Country', row[10]],
     ['Can you attend?', attendance[row[11]] || row[11]]
   ];
+  var address = row[7] || row[8] || row[9] || row[10] ?
+    [['Street address', row[5]], ['Apartment / suite', row[6]], ['City', row[7]], ['State / region', row[8]], ['ZIP / postal code', row[9]], ['Country', row[10]]] :
+    [['Mailing address', row[5]]];
+  answers.splice.apply(answers, [5, 0].concat(address));
   var escape = function(value) {
     return String(value || 'Not provided').replace(/[&<>"']/g, function(character) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
