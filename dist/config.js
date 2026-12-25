@@ -6,7 +6,7 @@ window.WEDDING = {
   location: 'Woodbury, New York',
   time: '4:30 PM',
   calendarStart: '2027-06-20T16:30:00-04:00', // New York daylight time
-  registryUrl: '',
+  registryUrl: 'https://www.theknot.com/us/sasha-isler-and-eytan-abramowitz-2027-06-20-6c02e581-dac6-4bf7-a770-1d46da64119c/registry',
   // Optional extra photos for the venue and opening chapters.
   // The names chapter uses assets/sasha-eytan-waterfront.webp directly in index.html.
   photos: { together: '', littleMoment: '' },
