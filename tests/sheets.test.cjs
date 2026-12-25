@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const rows = [];
+const formulaCells = new Map();
 let failWrite = false;
 const textRanges = [];
 const properties = {SITE_ORIGIN:'https://example.com', SPREADSHEET_ID:'test-sheet'};
@@ -19,6 +20,8 @@ const sheet = {
     getValue: () => rows[row - 1]?.[column - 1] || '',
     setValue(value) { rows[row - 1][column - 1] = value; return this; },
     getDisplayValues: () => Array.from({length:count || 1},(_,i) => Array.from({length:width || 1},(_,j) => display(rows[row - 1 + i]?.[column - 1 + j]))),
+    getValues: () => Array.from({length:count || 1},(_,i) => Array.from({length:width || 1},(_,j) => rows[row-1+i]?.[column-1+j] ?? '')),
+    getFormulas: () => Array.from({length:count || 1},(_,i) => Array.from({length:width || 1},(_,j) => formulaCells.get(`${row+i},${column+j}`) || '')),
     setValues(values) {
       if (failTracking && values[0][0] === failTracking) throw Error('Tracking write failed');
       values.forEach((items,i) => items.forEach((value,j) => { rows[row-1+i][column-1+j]=value; })); return this;
@@ -58,6 +61,7 @@ assert.equal(post({}).ok, true);
 assert.equal(rows.length,2,'Creates header and response');
 assert.equal(rows[0][1],'','New sheets do not label an ID column');
 assert.equal(rows[1][1],'','New responses never put the request ID in the sheet');
+assert.equal(rows[1][11],'Yes','Saves the website’s Yes label');
 assert.equal(textRanges[0].format,'@','Store name and address columns as text, including postal codes');
 assert.equal(textRanges[0].column,3);
 assert.equal(textRanges[0].count,1);
@@ -145,6 +149,7 @@ assert.match(emails[0].body,/Can you attend\?: Not sure yet/);
 assert.match(emails[0].htmlBody,/A &lt; B &amp; C/,'Escapes guest text in HTML');
 assert.doesNotMatch(emails[0].htmlBody,/>A < B & C</);
 assert.equal(rows.at(-1)[14],'Sent');
+assert.equal(rows.at(-1)[11],'Not sure yet','Saves the website’s Not sure yet label');
 assert.ok(rows.at(-1)[15] instanceof Date || String(rows.at(-1)[15]));
 assert.equal(rows.at(-1)[16],1);
 assert.equal(post({requestId:emailRequest,email:'different@example.com'}).emailStatus,'pending');
@@ -206,6 +211,44 @@ effectiveEmail='eytan.sasha.abramowitz@gmail.com';
 context.sendPendingConfirmations();
 assert.equal(rows.at(-1)[14],'Sent','Wedding account sends responses queued by old deployments');
 assert.equal(emails.length,beforeSenderSwitch+1);
+assert.equal(post({requestId:nextId(),attendance:'no'}).ok,true);
+assert.equal(rows.at(-1)[11],'No','Saves the website’s No label');
+
+// Only old literal attendance answers are migrated; formulas and other cells survive.
+rows.length=0;
+rows.push(['Received','','First name','Last name','Partner name','Street','Unit','City','State','ZIP','Country','Likely attendance']);
+for (const value of ['Wouldn’t miss it','Hope so','Celebrating from afar','Other','Hope so']) rows.push(['','','Preserve guest','','','','','','','','',value]);
+formulaCells.set('6,12','=customFormula()');
+context.updateExistingAttendance();
+assert.deepEqual(rows.slice(1).map(row=>row[11]),['Yes','Not sure yet','No','Other','Hope so']);
+assert.ok(rows.slice(1).every(row=>row[2]==='Preserve guest'));
+context.updateExistingAttendance();
+assert.deepEqual(rows.slice(1).map(row=>row[11]),['Yes','Not sure yet','No','Other','Hope so'],'Migration is safe to repeat');
+
+// The live sheet has removed the unused address columns; keep that layout intact.
+rows.length=0; formulaCells.clear();
+rows.push(['Received','Response ID','First name','Last name','Partner name','Mailing address / Street','Likely attendance','Title','Email Address','Confirmation email','Email sent at','Email attempts']);
+rows.push(['date','legacy-id','Existing','Guest','','1 Main St','Wouldn’t miss it','','existing@example.com','','','']);
+context.updateExistingAttendance();
+assert.equal(rows[1][6],'Yes','Updates existing attendance in the compact sheet');
+for (const [i,choice,label] of [[1,'yes','Yes'],[2,'maybe','Not sure yet'],[3,'no','No']]) {
+  const id=`8000000${i}-1234-4234-8234-123456789012`;
+  const result=post({requestId:id,attendance:choice,mailingAddress:'123 Main St, Town, NY 00123',email:'compact@example.com'});
+  assert.equal(result.ok,true);
+  assert.equal(result.emailStatus,'sent');
+  assert.equal(rows.at(-1)[6],label,'New attendance uses the website wording');
+  assert.equal(rows.at(-1)[5],"'123 Main St, Town, NY 00123");
+  assert.equal(rows.at(-1)[9],'Sent','Tracking uses the compact confirmation column');
+  assert.match(emails.at(-1).body,new RegExp('Can you attend\\?: '+label));
+}
+const compactOldForm=post({requestId:'80000004-1234-4234-8234-123456789012'});
+assert.equal(compactOldForm.ok,true);
+assert.equal(rows.at(-1)[5],"'123 Example St, Example, NY, 00000, United States",'Keeps complete addresses from old open forms');
+quota=0;
+const compactQueued=post({requestId:'80000005-1234-4234-8234-123456789012'});
+assert.equal(compactQueued.emailStatus,'queued');
+quota=100; context.sendPendingConfirmations();
+assert.equal(rows.at(-1)[9],'Sent','Queue reads and updates compact tracking columns');
 // Produce a fictional preview using the actual email template.
 const previewRow=['','','Alex','Example','Jordan Example','123 Sample Street','4B','Sample Town','NY','00123','United States','Hope so','Dr.','alex@example.com'];
 fs.writeFileSync('/private/tmp/wedding-confirmation-preview.html',context.confirmationEmail_(previewRow).htmlBody);

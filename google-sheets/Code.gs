@@ -61,15 +61,16 @@ function doPost(e) {
       sheet.getRange(1, 1, 1, 14).setFontWeight('bold').setBackground('#ead0d0');
     }
     // Append the new column without shifting existing guest data.
-    var titleHeader = sheet.getRange(1, 13);
+    var layout = responseLayout_(sheet);
+    var titleHeader = sheet.getRange(1, layout.title);
     var existingTitleHeader = titleHeader.getValue();
     if (!existingTitleHeader) titleHeader.setValue('Title').setFontWeight('bold').setBackground('#ead0d0');
     else if (existingTitleHeader !== 'Title') throw new Error('Unexpected response column');
-    var emailHeader = sheet.getRange(1, 14);
+    var emailHeader = sheet.getRange(1, layout.email);
     var existingEmailHeader = emailHeader.getValue();
     if (!existingEmailHeader) emailHeader.setValue('Email Address').setFontWeight('bold').setBackground('#ead0d0');
     else if (existingEmailHeader !== 'Email Address') throw new Error('Unexpected response column');
-    ensureConfirmationColumns_(sheet);
+    ensureConfirmationColumns_(sheet, layout);
     var dedupeKey = 'RESPONSE_DEDUPE_' + requestId;
     // Keep matching retries for a short period without recording IDs in the sheet.
     var alreadySaved = !!properties.getProperty(dedupeKey);
@@ -80,11 +81,15 @@ function doPost(e) {
       // The leading apostrophe tells Sheets to treat every user-supplied value literally.
       // This prevents formulas and automatic conversion of ZIPs, units, and street numbers.
       var safe = function(value) { return value ? "'" + value : ''; };
-      var attendance = { yes: 'Wouldn’t miss it', maybe: 'Hope so', no: 'Celebrating from afar' };
+      var attendance = { yes: 'Yes', maybe: 'Not sure yet', no: 'No' };
       // Mailing addresses are text. Preserve leading zeros in ZIP codes and unit numbers.
-      sheet.getRange(sheet.getLastRow() + 1, 3, 1, 9).setNumberFormat('@');
-      sheet.getRange(sheet.getLastRow() + 1, 13, 1, 2).setNumberFormat('@');
-      sheet.appendRow([new Date(), '', safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(clean.street), safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country), attendance[data.attendance], safe(clean.title), safe(clean.email), 'Queued', '', 0]);
+      sheet.getRange(sheet.getLastRow() + 1, 3, 1, layout.compact ? 4 : 9).setNumberFormat('@');
+      sheet.getRange(sheet.getLastRow() + 1, layout.title, 1, 2).setNumberFormat('@');
+      var prefix = [new Date(), '', safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(clean.street)];
+      if (!layout.compact) prefix = prefix.concat([safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country)]);
+      // Old forms send separate address parts; retain all of them on the compact sheet.
+      else if (!clean.mailingAddress) prefix[5] = safe([clean.street, clean.unit, clean.city, clean.region, clean.postalCode, clean.country].filter(Boolean).join(', '));
+      sheet.appendRow(prefix.concat([attendance[data.attendance], safe(clean.title), safe(clean.email), 'Queued', '', 0]));
       // A saved row is successful even if temporary duplicate tracking is unavailable.
       try { properties.setProperty(dedupeKey, String(Date.now())); pruneDedupeKeys_(properties); } catch (trackingError) { /* A retry may need manual review. */ }
     }
@@ -92,7 +97,7 @@ function doPost(e) {
     // Email failure must never turn a successfully saved response into a failed submission.
     // Do not use a stored row number: the owner may have sorted the sheet since saving.
     // The hourly queue will handle any unsent email for a repeated new submission.
-    try { emailStatus = alreadySaved ? 'pending' : sendConfirmationForRow_(sheet, responseRow); }
+    try { emailStatus = alreadySaved ? 'pending' : sendConfirmationForRow_(sheet, responseRow, layout); }
     catch (emailError) { emailStatus = 'pending'; }
   } catch (error) {
     // Never expose guest details or internal error messages to the browser.
@@ -120,15 +125,42 @@ function pruneDedupeKeys_(properties) {
   properties.setProperty('RESPONSE_DEDUPE_LAST_CLEANUP', String(now));
 }
 
+// Run once to bring earlier answers into line with the choices on the website.
+// Only literal old answers are changed; unrelated values and formulas are untouched.
+function updateExistingAttendance() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') || '1vFlW31srW1Y-NUID5nPAWbvNnkK2LUttqqhWI_r7h5g';
+    var sheet = SpreadsheetApp.openById(id).getSheetByName('Guest responses');
+    if (!sheet || sheet.getLastRow() < 2) return;
+    var attendanceColumn = responseLayout_(sheet).attendance;
+    var range = sheet.getRange(2, attendanceColumn, sheet.getLastRow() - 1, 1);
+    var values = range.getValues(), formulas = range.getFormulas();
+    var replacements = { 'Wouldn’t miss it': 'Yes', 'Hope so': 'Not sure yet', 'Celebrating from afar': 'No' };
+    values.forEach(function(row, index) {
+      if (!formulas[index][0] && Object.prototype.hasOwnProperty.call(replacements, row[0])) sheet.getRange(index + 2, attendanceColumn).setValue(replacements[row[0]]);
+    });
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+}
+
 function doGet() {
   return HtmlService.createHtmlOutput('Wedding response service. Submit your details through the wedding website.');
 }
 
 
+// Detect both the original sheet and the compact layout after unused address columns were removed.
+function responseLayout_(sheet) {
+  if (sheet.getRange(1, 7).getValue() === 'Likely attendance') return { compact: true, attendance: 7, title: 8, email: 9, confirmation: 10, width: 12 };
+  if (sheet.getRange(1, 12).getValue() === 'Likely attendance') return { compact: false, attendance: 12, title: 13, email: 14, confirmation: 15, width: 17 };
+  throw new Error('Unexpected attendance column');
+}
+
 // Append tracking fields; never change the positions of existing guest data.
-function ensureConfirmationColumns_(sheet) {
+function ensureConfirmationColumns_(sheet, layout) {
   ['Confirmation email', 'Email sent at', 'Email attempts'].forEach(function(label, index) {
-    var cell = sheet.getRange(1, 15 + index);
+    var cell = sheet.getRange(1, layout.confirmation + index);
     var existing = cell.getValue();
     if (!existing) cell.setValue(label).setFontWeight('bold').setBackground('#ead0d0');
     else if (existing !== label) throw new Error('Unexpected confirmation column');
@@ -174,14 +206,15 @@ function confirmationSenderAllowed_() {
 }
 
 // Caller holds the script lock. Always use the saved answers, never retry request data.
-function sendConfirmationForRow_(sheet, rowNumber) {
-  var row = sheet.getRange(rowNumber, 1, 1, 17).getDisplayValues()[0];
+function sendConfirmationForRow_(sheet, rowNumber, layout) {
+  var saved = sheet.getRange(rowNumber, 1, 1, layout.width).getDisplayValues()[0];
+  var row = layout.compact ? saved.slice(0, 6).concat(['', '', '', '', ''], saved.slice(6)) : saved;
   var status = row[14];
   if (status === 'Sent') return 'sent';
   if (!status) return 'not_requested'; // Historical responses are not emailed automatically.
   if (status !== 'Queued' && status !== 'Retry') return 'failed';
   var attempts = Number(row[16]) || 0;
-  var tracking = sheet.getRange(rowNumber, 15, 1, 3);
+  var tracking = sheet.getRange(rowNumber, layout.confirmation, 1, 3);
   if (attempts >= 3) { tracking.setValues([['Failed', '', attempts]]); return 'failed'; }
   if (PropertiesService.getScriptProperties().getProperty('CONFIRMATION_EMAILS_ENABLED') !== 'true') return 'queued';
   if (!confirmationSenderAllowed_() || MailApp.getRemainingDailyQuota() < 1) return 'queued';
@@ -207,13 +240,14 @@ function sendPendingConfirmations() {
     var spreadsheetId = properties.getProperty('SPREADSHEET_ID') || '1vFlW31srW1Y-NUID5nPAWbvNnkK2LUttqqhWI_r7h5g';
     var sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName('Guest responses');
     if (!sheet || sheet.getLastRow() < 2) return;
-    ensureConfirmationColumns_(sheet);
-    var statuses = sheet.getRange(2, 15, sheet.getLastRow() - 1, 1).getDisplayValues();
+    var layout = responseLayout_(sheet);
+    ensureConfirmationColumns_(sheet, layout);
+    var statuses = sheet.getRange(2, layout.confirmation, sheet.getLastRow() - 1, 1).getDisplayValues();
     var processed = 0;
     for (var index = 0; index < statuses.length && processed < 25; index++) {
       if (statuses[index][0] !== 'Queued' && statuses[index][0] !== 'Retry') continue;
       if (MailApp.getRemainingDailyQuota() < 1) break;
-      try { sendConfirmationForRow_(sheet, index + 2); } catch (error) { /* Keep other saved responses processing. */ }
+      try { sendConfirmationForRow_(sheet, index + 2, layout); } catch (error) { /* Keep other saved responses processing. */ }
       processed++;
     }
   } finally { lock.releaseLock(); }
