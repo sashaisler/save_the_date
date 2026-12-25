@@ -88,11 +88,16 @@ function doPost(e) {
       var attendance = { yes: 'Yes', maybe: 'Not sure yet', no: 'No' };
       // Mailing addresses are text. Preserve leading zeros in ZIP codes and unit numbers.
       sheet.getRange(responseRow, 3, 1, layout.email - 2).setNumberFormat('@');
-      var prefix = [new Date(), '', safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(clean.street)];
-      if (!layout.compact) prefix = prefix.concat([safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country)]);
+      var address = clean.street;
       // Old forms send separate address parts; retain all of them on the compact sheet.
-      else if (!clean.mailingAddress) prefix[5] = safe([clean.street, clean.unit, clean.city, clean.region, clean.postalCode, clean.country].filter(Boolean).join(', '));
-      sheet.appendRow(prefix.concat([attendance[data.attendance], safe(clean.title), safe(clean.email), 'Queued', '', 0]));
+      if (layout.compact && !clean.mailingAddress) address = [clean.street, clean.unit, clean.city, clean.region, clean.postalCode, clean.country].filter(Boolean).join(', ');
+      var prefix = [new Date(), ''];
+      if (layout.titleFirst) prefix.push(safe(clean.title));
+      prefix = prefix.concat([safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(address)]);
+      if (!layout.compact) prefix = prefix.concat([safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country)]);
+      prefix.push(attendance[data.attendance]);
+      if (!layout.titleFirst) prefix.push(safe(clean.title));
+      sheet.appendRow(prefix.concat([safe(clean.email), 'Queued', '', 0]));
       // A saved row is successful even if temporary duplicate tracking is unavailable.
       try { properties.setProperty(dedupeKey, String(Date.now())); pruneDedupeKeys_(properties); } catch (trackingError) { /* A retry may need manual review. */ }
     }
@@ -153,9 +158,10 @@ function doGet() {
 }
 
 
-// Detect both the original sheet and the compact layout after unused address columns were removed.
+// Detect the original sheet and both compact column orders.
 function responseLayout_(sheet, headers) {
   headers = headers || sheet.getRange(1, 1, 1, 17).getValues()[0];
+  if (headers[2] === 'Title' && headers[3] === 'First name' && headers[7] === 'Likely attendance') return { compact: true, titleFirst: true, attendance: 8, title: 3, email: 9, confirmation: 10, width: 12 };
   if (headers[6] === 'Likely attendance') return { compact: true, attendance: 7, title: 8, email: 9, confirmation: 10, width: 12 };
   if (headers[11] === 'Likely attendance') return { compact: false, attendance: 12, title: 13, email: 14, confirmation: 15, width: 17 };
   throw new Error('Unexpected attendance column');
@@ -214,7 +220,8 @@ function confirmationSenderAllowed_(settings) {
 // Caller holds the script lock. Always use the saved answers, never retry request data.
 function sendConfirmationForRow_(sheet, rowNumber, layout, settings) {
   var saved = sheet.getRange(rowNumber, 1, 1, layout.width).getDisplayValues()[0];
-  var row = layout.compact ? saved.slice(0, 6).concat(['', '', '', '', ''], saved.slice(6)) : saved;
+  var row = layout.titleFirst ? [saved[0], saved[1], saved[3], saved[4], saved[5], saved[6], '', '', '', '', '', saved[7], saved[2], saved[8], saved[9], saved[10], saved[11]] :
+    layout.compact ? saved.slice(0, 6).concat(['', '', '', '', ''], saved.slice(6)) : saved;
   var status = row[14];
   if (status === 'Sent') return 'sent';
   if (!status) return 'not_requested'; // Historical responses are not emailed automatically.

@@ -249,6 +249,29 @@ const compactQueued=post({requestId:'80000005-1234-4234-8234-123456789012'});
 assert.equal(compactQueued.emailStatus,'queued');
 quota=100; context.sendPendingConfirmations();
 assert.equal(rows.at(-1)[9],'Sent','Queue reads and updates compact tracking columns');
+
+// Title now sits immediately before first name; preserve saved answers and mail mapping.
+rows.length=0; formulaCells.clear();
+rows.push(['Received','Response ID','Title','First name','Last name','Partner name','Mailing address / Street','Likely attendance','Email Address','Confirmation email','Email sent at','Email attempts']);
+rows.push(['date','','Ms.','Existing','Guest','','1 Main St','Hope so','existing@example.com','','','']);
+context.updateExistingAttendance();
+assert.equal(rows[1][7],'Not sure yet','Attendance migration finds the reordered column');
+for (const [i, choice, label] of [[1,'yes','Yes'],[2,'maybe','Not sure yet'],[3,'no','No']]) {
+  const result=post({requestId:`9000000${i}-1234-4234-8234-123456789012`,title:'Dr.',firstName:'Alex',lastName:'Example',hasPartner:'yes',partnerName:'Jordan',mailingAddress:'123 Main St, Town, NY 00123',email:'reordered@example.com',attendance:choice});
+  assert.equal(result.ok,true);
+  assert.equal(result.emailStatus,'sent');
+  assert.deepEqual(Array.from(rows.at(-1).slice(1,10)),['',"'Dr.","'Alex","'Example","'Jordan","'123 Main St, Town, NY 00123",label,"'reordered@example.com",'Sent']);
+  assert.equal(emails.at(-1).to,'reordered@example.com');
+  for (const value of ['Title: Dr.','First name: Alex','Last name: Example',"Spouse or Fiance's Name (if applicable): Jordan",'Mailing address: 123 Main St, Town, NY 00123',`Can you attend?: ${label}`]) assert.ok(emails.at(-1).body.includes(value),value);
+}
+quota=0;
+assert.equal(post({requestId:'90000004-1234-4234-8234-123456789012',title:'Other',titleOther:'Prof.',firstName:'=test',mailingAddress:'123 Main St',email:'retry@example.com'}).emailStatus,'queued');
+assert.equal(rows.at(-1)[2],"'Prof.");
+assert.equal(rows.at(-1)[3],"'=test",'Reordered guest values remain literal text');
+quota=100; context.sendPendingConfirmations();
+assert.equal(rows.at(-1)[9],'Sent','Queue sends confirmations in the reordered layout');
+assert.equal(emails.at(-1).to,'retry@example.com');
+assert.match(emails.at(-1).body,/Title: Prof\./);
 // Produce a fictional preview using the actual email template.
 const previewRow=['','','Alex','Example','Jordan Example','123 Sample Street','4B','Sample Town','NY','00123','United States','Hope so','Dr.','alex@example.com'];
 fs.writeFileSync('/private/tmp/wedding-confirmation-preview.html',context.confirmationEmail_(previewRow).htmlBody);
