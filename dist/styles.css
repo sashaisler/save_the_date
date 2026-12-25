@@ -30,3 +30,6 @@ main{position:relative;isolation:isolate}.story{position:relative}.story-pin{pos
 .invitation-portrait img{display:block;width:100%;height:100%;object-fit:fill;-webkit-mask-image:url("assets/portrait-mask.png");mask-image:url("assets/portrait-mask.png");-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 
 .invitation-portrait{width:auto;height:min(34svh,295px);max-height:none;max-width:100%;aspect-ratio:auto;overflow:visible;-webkit-mask-image:none;mask-image:none}.invitation-portrait img{width:auto;height:100%;max-width:100%;object-fit:contain;-webkit-mask-image:none;mask-image:none}
+
+/* Keep the address and attendance together in the right-hand column. */
+.form-right-column{min-width:0}.form-right-column .attendance-section{margin-top:12px}.form-right-column .radio-options{grid-template-columns:1fr;gap:0}.form-actions{grid-column:1/-1}
