@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:wght@400;450;500;600&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="assets/woodland-invitation.webp">
-  <link rel="stylesheet" href="styles.css?v=20261224-attendance-column">
+  <link rel="stylesheet" href="styles.css?v=20261224-address-heading">
   <script src="config.js?v=20261224-registry" defer></script>
   <script src="story.js?v=20261105-combined" defer></script>
   <script src="app.js?v=20261112-wedding-preview" defer></script>
@@ -53,8 +53,8 @@
           </fieldset>
 <div class="form-divider" aria-hidden="true"></div>
 <div class="form-right-column">
-<fieldset class="form-section"><legend>Mailing address</legend>
-          <div class="field"><label for="mailingAddress">Full mailing address &nbsp;<span aria-hidden="true">*</span></label><input id="mailingAddress" name="mailingAddress" required autocomplete="street-address" maxlength="250"></div>
+<fieldset class="form-section address-section"><legend>Full mailing address <span class="required-mark" aria-hidden="true">*</span></legend>
+          <div class="field"><input id="mailingAddress" name="mailingAddress" aria-label="Full mailing address" required autocomplete="street-address" maxlength="250"></div>
           </fieldset>
 <fieldset class="form-section attendance-section"><legend>Are you planning to attend?</legend><div class="radio-options"><label><input type="radio" name="attendance" value="yes" required><span>Yes</span></label><label><input type="radio" name="attendance" value="maybe"><span>Not sure yet</span></label><label><input type="radio" name="attendance" value="no"><span>No</span></label></div></fieldset>
 </div>

@@ -33,3 +33,6 @@ main{position:relative;isolation:isolate}.story{position:relative}.story-pin{pos
 
 /* Keep the address and attendance together in the right-hand column. */
 .form-right-column{min-width:0}.form-right-column .attendance-section{margin-top:12px}.form-right-column .radio-options{grid-template-columns:1fr;gap:0}.form-actions{grid-column:1/-1}
+@media(min-width:651px){.address-section .field{padding-top:24px}.form-right-column .attendance-section{margin-top:6px}.form-right-column .radio-options label>span{min-height:48px;padding:12px 8px}}
+
+.required-mark{font-family:var(--sans);font-size:15px;color:#435b70;vertical-align:middle}
