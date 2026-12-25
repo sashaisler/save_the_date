@@ -65,7 +65,7 @@ assert.equal(rows[1][11],'Yes','Saves the website’s Yes label');
 assert.equal(textRanges[0].format,'@','Store name and address columns as text, including postal codes');
 assert.equal(textRanges[0].column,3);
 assert.equal(textRanges[0].count,1);
-assert.equal(textRanges[0].width,9,'Text formatting includes the postal-code column');
+assert.equal(textRanges[0].width,12,'One text-format operation covers name, address, title and email');
 assert.equal(post({}).ok,true);
 assert.equal(rows.length,2,'Retries do not duplicate a row');
 assert.equal(rows[1][1],'','Retries do not add an ID to the sheet');

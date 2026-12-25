@@ -7,7 +7,8 @@
  */
 function doPost(e) {
   var properties = PropertiesService.getScriptProperties();
-  var primaryOrigin = properties.getProperty('SITE_ORIGIN') || 'https://june-twenty-save-the-date-2027.islerd.chatgpt.site';
+  var settings = properties.getProperties();
+  var primaryOrigin = settings.SITE_ORIGIN || 'https://june-twenty-save-the-date-2027.islerd.chatgpt.site';
   var data = (e && e.parameter) || {};
   var origin = String(data.siteOrigin || primaryOrigin);
   var allowedOrigins = [primaryOrigin, 'https://june-twenty-save-the-date-2027.islerd.chatgpt.site', 'https://sashaisler.github.io'];
@@ -49,42 +50,44 @@ function doPost(e) {
       clean.title = clean.titleOther;
     }
     if (['yes', 'maybe', 'no'].indexOf(data.attendance) === -1) throw new Error('Invalid attendance');
-    var spreadsheetId = properties.getProperty('SPREADSHEET_ID') || '1vFlW31srW1Y-NUID5nPAWbvNnkK2LUttqqhWI_r7h5g';
+    var spreadsheetId = settings.SPREADSHEET_ID || '1vFlW31srW1Y-NUID5nPAWbvNnkK2LUttqqhWI_r7h5g';
     if (!spreadsheetId) throw new Error('Missing spreadsheet');
     lock = LockService.getScriptLock();
     lock.waitLock(20000);
     var spreadsheet = SpreadsheetApp.openById(spreadsheetId);
     var sheet = spreadsheet.getSheetByName('Guest responses') || spreadsheet.insertSheet('Guest responses');
-    if (sheet.getLastRow() === 0) {
+    var lastRow = sheet.getLastRow();
+    if (lastRow === 0) {
       sheet.appendRow(['Received', '', 'First name', 'Last name', 'Partner name', 'Street', 'Apartment / suite', 'City', 'State / region', 'ZIP / postal code', 'Country', 'Likely attendance', 'Title', 'Email Address']);
       sheet.setFrozenRows(1);
       sheet.getRange(1, 1, 1, 14).setFontWeight('bold').setBackground('#ead0d0');
+      lastRow = 1;
     }
-    // Append the new column without shifting existing guest data.
-    var layout = responseLayout_(sheet);
+    // Read headers in one operation and keep the existing guest-column positions.
+    var headers = sheet.getRange(1, 1, 1, 17).getValues()[0];
+    var layout = responseLayout_(sheet, headers);
     var titleHeader = sheet.getRange(1, layout.title);
-    var existingTitleHeader = titleHeader.getValue();
+    var existingTitleHeader = headers[layout.title - 1];
     if (!existingTitleHeader) titleHeader.setValue('Title').setFontWeight('bold').setBackground('#ead0d0');
     else if (existingTitleHeader !== 'Title') throw new Error('Unexpected response column');
     var emailHeader = sheet.getRange(1, layout.email);
-    var existingEmailHeader = emailHeader.getValue();
+    var existingEmailHeader = headers[layout.email - 1];
     if (!existingEmailHeader) emailHeader.setValue('Email Address').setFontWeight('bold').setBackground('#ead0d0');
     else if (existingEmailHeader !== 'Email Address') throw new Error('Unexpected response column');
-    ensureConfirmationColumns_(sheet, layout);
+    ensureConfirmationColumns_(sheet, layout, headers);
     var dedupeKey = 'RESPONSE_DEDUPE_' + requestId;
     // Keep matching retries for a short period without recording IDs in the sheet.
-    var alreadySaved = !!properties.getProperty(dedupeKey);
+    var alreadySaved = !!settings[dedupeKey];
     // Previously submitted forms may still be retried during the transition.
-    var legacyDuplicate = !alreadySaved && sheet.getLastRow() > 1 && sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).createTextFinder(requestId).matchEntireCell(true).findNext();
-    var responseRow = legacyDuplicate ? legacyDuplicate.getRow() : sheet.getLastRow() + 1;
+    var legacyDuplicate = !alreadySaved && lastRow > 1 && sheet.getRange(2, 2, lastRow - 1, 1).createTextFinder(requestId).matchEntireCell(true).findNext();
+    var responseRow = legacyDuplicate ? legacyDuplicate.getRow() : lastRow + 1;
     if (!alreadySaved && !legacyDuplicate) {
       // The leading apostrophe tells Sheets to treat every user-supplied value literally.
       // This prevents formulas and automatic conversion of ZIPs, units, and street numbers.
       var safe = function(value) { return value ? "'" + value : ''; };
       var attendance = { yes: 'Yes', maybe: 'Not sure yet', no: 'No' };
       // Mailing addresses are text. Preserve leading zeros in ZIP codes and unit numbers.
-      sheet.getRange(sheet.getLastRow() + 1, 3, 1, layout.compact ? 4 : 9).setNumberFormat('@');
-      sheet.getRange(sheet.getLastRow() + 1, layout.title, 1, 2).setNumberFormat('@');
+      sheet.getRange(responseRow, 3, 1, layout.email - 2).setNumberFormat('@');
       var prefix = [new Date(), '', safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(clean.street)];
       if (!layout.compact) prefix = prefix.concat([safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country)]);
       // Old forms send separate address parts; retain all of them on the compact sheet.
@@ -97,7 +100,7 @@ function doPost(e) {
     // Email failure must never turn a successfully saved response into a failed submission.
     // Do not use a stored row number: the owner may have sorted the sheet since saving.
     // The hourly queue will handle any unsent email for a repeated new submission.
-    try { emailStatus = alreadySaved ? 'pending' : sendConfirmationForRow_(sheet, responseRow, layout); }
+    try { emailStatus = alreadySaved ? 'pending' : sendConfirmationForRow_(sheet, responseRow, layout, settings); }
     catch (emailError) { emailStatus = 'pending'; }
   } catch (error) {
     // Never expose guest details or internal error messages to the browser.
@@ -151,17 +154,19 @@ function doGet() {
 
 
 // Detect both the original sheet and the compact layout after unused address columns were removed.
-function responseLayout_(sheet) {
-  if (sheet.getRange(1, 7).getValue() === 'Likely attendance') return { compact: true, attendance: 7, title: 8, email: 9, confirmation: 10, width: 12 };
-  if (sheet.getRange(1, 12).getValue() === 'Likely attendance') return { compact: false, attendance: 12, title: 13, email: 14, confirmation: 15, width: 17 };
+function responseLayout_(sheet, headers) {
+  headers = headers || sheet.getRange(1, 1, 1, 17).getValues()[0];
+  if (headers[6] === 'Likely attendance') return { compact: true, attendance: 7, title: 8, email: 9, confirmation: 10, width: 12 };
+  if (headers[11] === 'Likely attendance') return { compact: false, attendance: 12, title: 13, email: 14, confirmation: 15, width: 17 };
   throw new Error('Unexpected attendance column');
 }
 
 // Append tracking fields; never change the positions of existing guest data.
-function ensureConfirmationColumns_(sheet, layout) {
+function ensureConfirmationColumns_(sheet, layout, headers) {
+  headers = headers || sheet.getRange(1, 1, 1, 17).getValues()[0];
   ['Confirmation email', 'Email sent at', 'Email attempts'].forEach(function(label, index) {
     var cell = sheet.getRange(1, layout.confirmation + index);
-    var existing = cell.getValue();
+    var existing = headers[layout.confirmation + index - 1];
     if (!existing) cell.setValue(label).setFontWeight('bold').setBackground('#ead0d0');
     else if (existing !== label) throw new Error('Unexpected confirmation column');
   });
@@ -199,14 +204,15 @@ function confirmationEmail_(row) {
 
 // Old deployments may still receive submissions after a sender switch. Save their
 // responses, but only the configured wedding account may send confirmations.
-function confirmationSenderAllowed_() {
-  var expected = PropertiesService.getScriptProperties().getProperty('CONFIRMATION_SENDER_EMAIL') || 'eytan.sasha.abramowitz@gmail.com';
+function confirmationSenderAllowed_(settings) {
+  settings = settings || PropertiesService.getScriptProperties().getProperties();
+  var expected = settings.CONFIRMATION_SENDER_EMAIL || 'eytan.sasha.abramowitz@gmail.com';
   var effective = Session.getEffectiveUser().getEmail();
   return !!effective && effective.toLowerCase() === expected.toLowerCase();
 }
 
 // Caller holds the script lock. Always use the saved answers, never retry request data.
-function sendConfirmationForRow_(sheet, rowNumber, layout) {
+function sendConfirmationForRow_(sheet, rowNumber, layout, settings) {
   var saved = sheet.getRange(rowNumber, 1, 1, layout.width).getDisplayValues()[0];
   var row = layout.compact ? saved.slice(0, 6).concat(['', '', '', '', ''], saved.slice(6)) : saved;
   var status = row[14];
@@ -216,8 +222,9 @@ function sendConfirmationForRow_(sheet, rowNumber, layout) {
   var attempts = Number(row[16]) || 0;
   var tracking = sheet.getRange(rowNumber, layout.confirmation, 1, 3);
   if (attempts >= 3) { tracking.setValues([['Failed', '', attempts]]); return 'failed'; }
-  if (PropertiesService.getScriptProperties().getProperty('CONFIRMATION_EMAILS_ENABLED') !== 'true') return 'queued';
-  if (!confirmationSenderAllowed_() || MailApp.getRemainingDailyQuota() < 1) return 'queued';
+  settings = settings || PropertiesService.getScriptProperties().getProperties();
+  if (settings.CONFIRMATION_EMAILS_ENABLED !== 'true') return 'queued';
+  if (!confirmationSenderAllowed_(settings) || MailApp.getRemainingDailyQuota() < 1) return 'queued';
   // Record the attempt before sending. An interrupted "Sending" row needs owner review,
   // since automatically retrying an ambiguous send could deliver a duplicate email.
   tracking.setValues([['Sending', '', attempts + 1]]);
