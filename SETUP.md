@@ -4,19 +4,19 @@ The website lives in `dist/`. It is a static page with no install or build step.
 
 ## Layout and motion
 
-The invitation is one normal-flow view containing Save the date, Sasha & Eytan, the watercolor portrait, Sunday June 20, 2027 at 4:30 PM, Woodbury Jewish Center, and the calendar and directions links. It is followed by one complete guest form. There is no pinned scrolling sequence, chapter switching, progress bar, or Next/Back navigation.
+The invitation is one normal-flow view containing Save the date, Sasha & Eytan, the watercolor portrait, Sunday June 20, 2027 at 4:30 PM, Woodbury Jewish Center, and the registry link. It is followed by one complete guest form. There is no pinned scrolling sequence, chapter switching, progress bar, or Next/Back navigation.
 
 The background is `dist/assets/woodland-invitation.webp`, with no table or furniture. Butterfly and petal SVGs, paths, timings, and phone/reduced-motion behavior are preserved from the checkpoint. Four butterflies and three petals appear on phones; desktop has five butterflies and six petals. Their areas stay separate and petals fall downward, restarting offscreen. The woodland branches are part of the static background artwork; no separate swaying branch overlays are displayed.
 
-`dist/story.js` only pauses decoration while the invitation is offscreen or the tab is hidden. It never changes page content in response to scrolling. `dist/app.js` handles the calendar, optional title field, and existing response delivery.
+`dist/story.js` only pauses decoration while the invitation is offscreen or the tab is hidden. It never changes page content in response to scrolling. `dist/app.js` handles the optional title field, and existing response delivery.
 
 All three form groups—name, mailing address, and attendance—are visible together. The full mailing address is entered in a single field and saved in column F (Mailing address / Street); the current sheet uses one address column. Confirmation emails show the saved address. Desktop places name in the left column and address and attendance in the right; phones use one column. Native form validation checks every required field. Labels and typed input text share the same font, weight and color: 15px on desktop and 16px on phones. Answer choices and Submit text are 16px. Title choices remain Mr., Mrs., Ms., Rabbi, Dr., and Other; Other reveals a required custom title. In the current sheet, attendance is in column G, title in H, and email in I. The handler also accepts the original, wider sheet layout.
 
 ## Photos and event details
 
-The invitation uses `dist/assets/sasha-eytan-waterfront.webp`, the transparent watercolor portrait based on the nighttime waterfront photo. Its image and alt text are in `dist/index.html`. Names, venue, time, calendar start, registry URL and response endpoint are in `dist/config.js`. The old optional chapter photo slots are unused by the combined layout.
+The invitation uses `dist/assets/sasha-eytan-waterfront.webp`, the transparent watercolor portrait based on the nighttime waterfront photo. Its image and alt text are in `dist/index.html`. Names, venue, time, registry URL and response endpoint are in `dist/config.js`. The old optional chapter photo slots are unused by the combined layout.
 
-The calendar starts at 4:30 PM New York time on June 20, 2027; `calendarStart` includes the UTC offset. Set `registryUrl` when available; it must start with `https://`.
+The registry URL in `registryUrl` must start with `https://`.
 
 The earlier scrolling version is preserved by the Git tag `checkpoint-2026-11-05` on GitHub.
 
@@ -75,7 +75,7 @@ From this directory:
 python3 -m http.server 4173 --directory dist
 ```
 
-Open `http://localhost:4173`. Reduced Motion keeps page movement still while the requested gentle butterfly and petal animations continue. The calendar event starts at 4:30 PM in New York on June 20, 2027 (20:30 UTC). No end time is specified because it has not been supplied.
+Open `http://localhost:4173`. The petal animation remains visible when Reduced Motion is enabled.
 
 ## Hosting
 
@@ -84,5 +84,3 @@ The public GitHub Pages address is https://sashaisler.github.io/save_the_date/. 
 The original Sites deployment is private to you. Google Sheets acknowledgements support both the Sites origin and `https://sashaisler.github.io`; each form includes its current origin and the script validates it against these configured addresses. When adding another host, configure its exact HTTPS origin in the script. Your own domain is optional.
 
 The guest form omits the Country question. It submits the existing United States default as a hidden value to remain compatible with the response handler.
-
-Add to calendar is a direct Google Calendar event link on every device. It opens a prefilled event in a new tab with no menu or calendar-file download. Guests must save the event themselves. Both Google date endpoints use the 4:30 PM New York start instant because the wedding end time has not been supplied; the description states that the end time is to be confirmed.

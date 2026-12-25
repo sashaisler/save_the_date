@@ -21,19 +21,6 @@ document.title = `${config.names.join(' & ')} — Wedding`;
     image.addEventListener('load', () => { holder.replaceChildren(image); holder.hidden = false; }); image.src = path;
   }
 
-  const calendarLink = $('#calendar');
-  const startDate = new Date(config.calendarStart);
-  const startsAt = startDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const eventTitle = config.names.join(' & ') + ' — Wedding';
-  const eventLocation = config.venue + ', ' + config.location;
-  const eventDescription = config.time + ' New York time. End time to be confirmed. Formal invitation to follow.';
-  const googleCalendar = new URL('https://calendar.google.com/calendar/r/eventedit');
-  // Google expects a range; equal endpoints avoid inventing a wedding end time.
-  googleCalendar.search = new URLSearchParams({action: 'TEMPLATE', text: eventTitle,
-    dates: startsAt + '/' + startsAt, stz: 'America/New_York', etz: 'America/New_York',
-    details: eventDescription, location: eventLocation}).toString();
-  calendarLink.href = googleCalendar.href;
-
   const form = $('#guest-form');
   const siteOrigin = document.createElement('input');
   siteOrigin.type = 'hidden';
