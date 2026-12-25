@@ -59,9 +59,9 @@ This setup uses a Google Apps Script web app attached to your own spreadsheet. N
 7. Republish the website. Preview mode will disappear when the endpoint is configured correctly.
 8. Send one test response. Confirm that the page acknowledges it and a row appears in the sheet's **Guest responses** tab before sharing with guests. Delete your test row afterward if desired.
 
-The sheet collects timestamp, response ID, names, partner name (if supplied), mailing address, and likely attendance. A partner's inclusion is for address collection and does not establish a plus-one invitation. The attendance question is an early indication; the page explains that an official RSVP follows later.
+The sheet collects timestamp, names, partner name (if supplied), mailing address, and likely attendance. New responses leave the legacy response ID column blank; existing IDs remain in their original rows. A partner's inclusion is for address collection and does not establish a plus-one invitation. The attendance question is an early indication; the page explains that an official RSVP follows later.
 
-Successful delivery is confirmed by the script only after a row is saved. A failed request shows an error, and retrying the same request avoids duplicate rows. Guest addresses are never written to browser storage or displayed publicly. A honeypot reduces basic bot submissions, but a public form is not a spam-proof service.
+Successful delivery is confirmed by the script only after a row is saved. The script temporarily stores a request marker outside the sheet for about a week to prevent duplicates when a guest retries. If marker storage fails, a retry may create a duplicate row. Guest addresses are never written to browser storage or displayed publicly. A honeypot reduces basic bot submissions, but a public form is not a spam-proof service.
 
 After editing Apps Script, use **Deploy → Manage deployments → Edit → New version** to update the existing `/exec` URL.
 

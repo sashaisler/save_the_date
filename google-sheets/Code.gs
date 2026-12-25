@@ -56,7 +56,7 @@ function doPost(e) {
     var spreadsheet = SpreadsheetApp.openById(spreadsheetId);
     var sheet = spreadsheet.getSheetByName('Guest responses') || spreadsheet.insertSheet('Guest responses');
     if (sheet.getLastRow() === 0) {
-      sheet.appendRow(['Received', 'Response ID', 'First name', 'Last name', 'Partner name', 'Street', 'Apartment / suite', 'City', 'State / region', 'ZIP / postal code', 'Country', 'Likely attendance', 'Title', 'Email Address']);
+      sheet.appendRow(['Received', '', 'First name', 'Last name', 'Partner name', 'Street', 'Apartment / suite', 'City', 'State / region', 'ZIP / postal code', 'Country', 'Likely attendance', 'Title', 'Email Address']);
       sheet.setFrozenRows(1);
       sheet.getRange(1, 1, 1, 14).setFontWeight('bold').setBackground('#ead0d0');
     }
@@ -70,9 +70,13 @@ function doPost(e) {
     if (!existingEmailHeader) emailHeader.setValue('Email Address').setFontWeight('bold').setBackground('#ead0d0');
     else if (existingEmailHeader !== 'Email Address') throw new Error('Unexpected response column');
     ensureConfirmationColumns_(sheet);
-    var duplicate = sheet.getLastRow() > 1 && sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).createTextFinder(requestId).matchEntireCell(true).findNext();
-    var responseRow = duplicate ? duplicate.getRow() : sheet.getLastRow() + 1;
-    if (!duplicate) {
+    var dedupeKey = 'RESPONSE_DEDUPE_' + requestId;
+    // Keep matching retries for a short period without recording IDs in the sheet.
+    var alreadySaved = !!properties.getProperty(dedupeKey);
+    // Previously submitted forms may still be retried during the transition.
+    var legacyDuplicate = !alreadySaved && sheet.getLastRow() > 1 && sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).createTextFinder(requestId).matchEntireCell(true).findNext();
+    var responseRow = legacyDuplicate ? legacyDuplicate.getRow() : sheet.getLastRow() + 1;
+    if (!alreadySaved && !legacyDuplicate) {
       // The leading apostrophe tells Sheets to treat every user-supplied value literally.
       // This prevents formulas and automatic conversion of ZIPs, units, and street numbers.
       var safe = function(value) { return value ? "'" + value : ''; };
@@ -80,11 +84,15 @@ function doPost(e) {
       // Mailing addresses are text. Preserve leading zeros in ZIP codes and unit numbers.
       sheet.getRange(sheet.getLastRow() + 1, 3, 1, 9).setNumberFormat('@');
       sheet.getRange(sheet.getLastRow() + 1, 13, 1, 2).setNumberFormat('@');
-      sheet.appendRow([new Date(), requestId, safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(clean.street), safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country), attendance[data.attendance], safe(clean.title), safe(clean.email), 'Queued', '', 0]);
+      sheet.appendRow([new Date(), '', safe(clean.firstName), safe(clean.lastName), safe(clean.partnerName), safe(clean.street), safe(clean.unit), safe(clean.city), safe(clean.region), safe(clean.postalCode), safe(clean.country), attendance[data.attendance], safe(clean.title), safe(clean.email), 'Queued', '', 0]);
+      // A saved row is successful even if temporary duplicate tracking is unavailable.
+      try { properties.setProperty(dedupeKey, String(Date.now())); pruneDedupeKeys_(properties); } catch (trackingError) { /* A retry may need manual review. */ }
     }
     ok = true;
     // Email failure must never turn a successfully saved response into a failed submission.
-    try { emailStatus = sendConfirmationForRow_(sheet, responseRow); }
+    // Do not use a stored row number: the owner may have sorted the sheet since saving.
+    // The hourly queue will handle any unsent email for a repeated new submission.
+    try { emailStatus = alreadySaved ? 'pending' : sendConfirmationForRow_(sheet, responseRow); }
     catch (emailError) { emailStatus = 'pending'; }
   } catch (error) {
     // Never expose guest details or internal error messages to the browser.
@@ -97,6 +105,19 @@ function doPost(e) {
   var destination = JSON.stringify(origin).replace(/</g, '\\u003c');
   return HtmlService.createHtmlOutput('<!doctype html><html><body><script>window.top.postMessage(' + payload + ',' + destination + ');</script></body></html>')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// Keep request markers for seven days, pruning at most once per day. No guest details
+// or row numbers are stored in these markers.
+function pruneDedupeKeys_(properties) {
+  var now = Date.now(), last = Number(properties.getProperty('RESPONSE_DEDUPE_LAST_CLEANUP')) || 0;
+  if (now - last < 24 * 60 * 60 * 1000) return;
+  var cutoff = now - 7 * 24 * 60 * 60 * 1000;
+  var all = properties.getProperties();
+  Object.keys(all).forEach(function(key) {
+    if (key.indexOf('RESPONSE_DEDUPE_') === 0 && key !== 'RESPONSE_DEDUPE_LAST_CLEANUP' && Number(all[key]) < cutoff) properties.deleteProperty(key);
+  });
+  properties.setProperty('RESPONSE_DEDUPE_LAST_CLEANUP', String(now));
 }
 
 function doGet() {

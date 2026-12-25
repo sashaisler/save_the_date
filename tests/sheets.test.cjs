@@ -29,7 +29,7 @@ const sheet = {
 };
 const context = {
   Session: {getEffectiveUser:()=>({getEmail:()=>effectiveEmail})},
-  PropertiesService: {getScriptProperties: () => ({getProperty: key => properties[key],setProperty:(key,value) => {properties[key]=value;}})},
+  PropertiesService: {getScriptProperties: () => ({getProperty: key => properties[key],setProperty:(key,value) => {properties[key]=value;},getProperties:()=>({...properties}),deleteProperty:key=>{delete properties[key];}})},
   LockService: {getScriptLock: () => ({waitLock(){}, tryLock:()=>true, hasLock:()=>true, releaseLock(){}})},
   SpreadsheetApp: {openById: () => ({getSheetByName: () => sheet}),flush(){}},
   MailApp: {getRemainingDailyQuota:()=>quota,sendEmail: email => { if(failEmail) throw Error('Send unavailable'); emails.push(email); quota--; }},
@@ -56,12 +56,22 @@ assert.equal(post({requestId:'72345678-1234-4234-8234-123456789012',mailingAddre
 rows.length=0; textRanges.length=0;
 assert.equal(post({}).ok, true);
 assert.equal(rows.length,2,'Creates header and response');
+assert.equal(rows[0][1],'','New sheets do not label an ID column');
+assert.equal(rows[1][1],'','New responses never put the request ID in the sheet');
 assert.equal(textRanges[0].format,'@','Store name and address columns as text, including postal codes');
 assert.equal(textRanges[0].column,3);
 assert.equal(textRanges[0].count,1);
 assert.equal(textRanges[0].width,9,'Text formatting includes the postal-code column');
 assert.equal(post({}).ok,true);
 assert.equal(rows.length,2,'Retries do not duplicate a row');
+assert.equal(rows[1][1],'','Retries do not add an ID to the sheet');
+assert.ok(properties['RESPONSE_DEDUPE_'+valid.requestId], 'A temporary marker prevents duplicate submissions');
+properties.RESPONSE_DEDUPE_expired=String(Date.now()-8*24*60*60*1000);
+properties.RESPONSE_DEDUPE_recent=String(Date.now());
+delete properties.RESPONSE_DEDUPE_LAST_CLEANUP;
+context.pruneDedupeKeys_(context.PropertiesService.getScriptProperties());
+assert.equal(properties.RESPONSE_DEDUPE_expired,undefined,'Old request markers are pruned');
+assert.ok(properties.RESPONSE_DEDUPE_recent,'Recent request markers survive pruning');
 assert.equal(post({requestId:'22345678-1234-4234-8234-123456789012',firstName:'=IMPORTXML("x")'}).ok,true);
 assert.equal(rows[2][2],'\'=IMPORTXML("x")','Neutralizes spreadsheet formulas');
 assert.equal(post({hasPartner:'yes',partnerName:''}).ok,false,'Partner name required when included');
@@ -100,6 +110,7 @@ assert.equal(post({requestId:nextId(),title:'Dr.',titleOther:'Prof.'}).ok,true);
 assert.equal(rows.at(-1)[12],"'Dr.",'A standard selection ignores stale custom-title text');
 // Simulate the current twelve-column sheet, including an existing guest response.
 rows.length=0;
+Object.keys(properties).filter(key=>key.startsWith('RESPONSE_DEDUPE_')).forEach(key=>delete properties[key]);
 rows.push(['Received','Response ID','First name','Last name','Partner name','Street','Apartment / suite','City','State / region','ZIP / postal code','Country','Likely attendance']);
 const oldRow=['existing date','old-id','Existing','Guest','','1 Main St','','Town','NY','00123','United States','Hope so'];
 rows.push([...oldRow]);
@@ -136,7 +147,7 @@ assert.doesNotMatch(emails[0].htmlBody,/>A < B & C</);
 assert.equal(rows.at(-1)[14],'Sent');
 assert.ok(rows.at(-1)[15] instanceof Date || String(rows.at(-1)[15]));
 assert.equal(rows.at(-1)[16],1);
-assert.equal(post({requestId:emailRequest,email:'different@example.com'}).emailStatus,'sent');
+assert.equal(post({requestId:emailRequest,email:'different@example.com'}).emailStatus,'pending');
 assert.equal(emails.length,1,'Repeated submissions never email again or change the recipient');
 quota=0;
 const queuedId=nextId();
@@ -144,7 +155,8 @@ assert.equal(post({requestId:queuedId,email:'queued@example.com',firstName:'Save
 assert.equal(rows.at(-1)[16],0,'Quota exhaustion does not consume an attempt');
 assert.equal(emails.length,1);
 quota=100;
-assert.equal(post({requestId:queuedId,email:'wrong@example.com',firstName:'Wrong Name'}).emailStatus,'sent');
+assert.equal(post({requestId:queuedId,email:'wrong@example.com',firstName:'Wrong Name'}).emailStatus,'pending');
+context.sendPendingConfirmations();
 assert.equal(emails.at(-1).to,'queued@example.com','Retries email the saved recipient');
 assert.match(emails.at(-1).body,/Saved Name/,'Retries email the saved answers');
 failWrite=true;
@@ -158,7 +170,7 @@ const failedResult=post({requestId:failedId});
 assert.equal(failedResult.ok,true,'A mail failure does not discard a saved response');
 assert.equal(failedResult.emailStatus,'queued');
 assert.equal(rows.at(-1)[14],'Retry');
-post({requestId:failedId}); post({requestId:failedId});
+context.sendPendingConfirmations(); context.sendPendingConfirmations();
 assert.equal(rows.at(-1)[14],'Failed');
 assert.equal(rows.at(-1)[16],3,'Caps send attempts');
 failEmail=false;
